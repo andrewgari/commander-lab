@@ -1,0 +1,33 @@
+/* Deck trade page (/trade). Layout only; colours and type come from hud.css tokens. */
+.tr-intro { color: var(--text-muted); max-width: 70ch; }
+.tr-picker { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.tr-pick { display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.tr-pick-name { font-weight: 600; }
+.tr-picker-actions, .tr-staged-actions { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }
+.tr-hint { color: var(--text-muted); font-size: 0.875rem; }
+.tr-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--sp-4); margin-top: var(--sp-4); align-items: start; }
+.tr-decks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-4); grid-column: 1; }
+.tr-side { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: var(--sp-4); }
+.tr-staged { grid-column: 1; }
+.tr-deck .hud-panel-head { gap: var(--sp-2); flex-wrap: wrap; }
+.tr-legal { margin: var(--sp-2) 0; font-size: 0.9rem; color: var(--text-muted); }
+.tr-legal.is-bad { color: var(--danger, #ef4444); }
+.tr-rows { list-style: none; margin: 0; padding: 0; }
+.tr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line-faint, var(--line)); align-items: center; }
+.tr-row .tr-name { overflow-wrap: anywhere; }
+.tr-qty, .tr-copies { color: var(--text-muted); font-size: 0.85rem; }
+.tr-actions { grid-column: 1 / -1; display: flex; gap: var(--sp-2); align-items: center; }
+.tr-dest { min-width: 0; flex: 1; }
+.tr-filter { width: 100%; margin-bottom: var(--sp-2); }
+.tr-staged-list { padding-left: var(--sp-5); margin: 0; }
+.tr-staged-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; }
+.tr-staged-text { flex: 1 1 auto; overflow-wrap: anywhere; }
+.tr-err { color: var(--danger, #ef4444); font-size: 0.875rem; display: block; }
+.tr-errors { color: var(--danger, #ef4444); padding-left: var(--sp-4); }
+.tr-msg { min-height: 1.25em; margin-top: var(--sp-3); }
+.tr-msg.is-bad { color: var(--danger, #ef4444); }
+.tr-msg.is-ok { color: var(--ok, #4ade80); }
+@media (max-width: 900px) {
+    .tr-layout { grid-template-columns: 1fr; }
+    .tr-side, .tr-staged, .tr-decks { grid-column: 1; grid-row: auto; position: static; }
+}
