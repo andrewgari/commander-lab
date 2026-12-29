@@ -218,6 +218,64 @@ def transition_status(
     return record
 
 
+def watch_keys(deck_ids, card_names, instance_ids=()) -> list:
+    """Redis keys to WATCH before planning a batched move over these decks and
+    card names: every ownership status set, each deck's bound-instance index,
+    each card's copy index, and the candidate instance records themselves. Any
+    transition, creation, or concurrent instance edit aborts the optimistic
+    transaction, so a plan never commits against stale state."""
+    keys = [_idx_status_key("in_collection"), _idx_status_key("in_deck")]
+    keys += [_idx_deck_key(did) for did in deck_ids]
+    keys += [_idx_card_key(name) for name in card_names]
+    keys += [_instance_key(iid) for iid in instance_ids]
+    return keys
+
+
+def queue_transition(pipe, record: dict, new_status: str, deck_id: Optional[DeckId] = None,
+                     deck_name: str = "", now: Optional[str] = None) -> dict:
+    """Queue (on an open pipeline) an ownership move for `record`, mutating and
+    returning the record. The batched counterpart of transition_status: the
+    caller executes the pipe, so several moves plus other writes (a deck's
+    decklist) commit in one MULTI/EXEC. Validates the same state machine but
+    does NOT apply the physical-deck lock; callers own that policy."""
+    if new_status not in OWNERSHIP_STATUSES:
+        raise InstanceError(f"invalid ownership_status: {new_status}")
+    current = record["ownership_status"]
+    if new_status != current and new_status not in ALLOWED_TRANSITIONS.get(current, set()):
+        raise InstanceError(f"illegal transition: {current} -> {new_status}")
+    if new_status == "in_deck" and not deck_id:
+        raise InstanceError("deck_id is required when transitioning to in_deck")
+
+    instance_id = record["id"]
+    old_deck_id = record.get("deck_id")
+    if new_status != current:
+        pipe.srem(_idx_status_key(current), instance_id)
+        pipe.sadd(_idx_status_key(new_status), instance_id)
+    if new_status == "in_deck":
+        if old_deck_id and str(old_deck_id) != str(deck_id):
+            pipe.srem(_idx_deck_key(old_deck_id), instance_id)
+        pipe.sadd(_idx_deck_key(deck_id), instance_id)
+        record["deck_id"] = deck_id
+        record["deck_name"] = deck_name
+    else:
+        if old_deck_id:
+            pipe.srem(_idx_deck_key(old_deck_id), instance_id)
+        record["deck_id"] = None
+        record["deck_name"] = ""
+    pending = record.pop("pending_removal", None)
+    if pending:
+        reg = pending.get("deck_registry_id") or pending.get("registry_id")
+        if reg:
+            pipe.srem(_idx_pending_removal_key(str(reg)), instance_id)
+
+    stamp = now or _now()
+    record["ownership_status"] = new_status
+    record["updated_at"] = stamp
+    record.setdefault("history", []).append({"status": new_status, "at": stamp})
+    pipe.set(_instance_key(instance_id), json.dumps(record))
+    return record
+
+
 def queue_unassign_from_deck(pipe, record: dict, now: str) -> dict:
     """Queue (on an open pipeline) the in_deck -> in_collection move for
     `record`, mutating and returning the record. Does NOT execute the pipe, so

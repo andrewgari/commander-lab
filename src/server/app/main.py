@@ -24,6 +24,7 @@ from src.server.domain.inventory.instances import InstanceError
 import src.server.domain.inventory.card_search as card_search
 import src.server.domain.decks.deck_slots as deck_slots
 import src.server.domain.decks.registry as registry
+import src.server.domain.decks.trades as trades
 import src.server.domain.draft.reconstruct as reconstruct
 import src.server.domain.draft.brew as brew
 import src.server.domain.draft.brew_builder as brew_builder
@@ -1944,6 +1945,84 @@ async def remove_card_from_deck(deck_id: str, instance_id: str):
         return JSONResponse(status_code=400, content={"success": False, "error": str(e)})
 
     return {"success": True, "instance": instance, "deck_id": registry_id, "instance_id": instance_id}
+
+
+# ---------------------------------------------------------------------------
+# Card trades between decks and the collection (domain/decks/trades.py).
+# Preview is read-only; commit applies the whole trade in one WATCHed
+# MULTI/EXEC or writes nothing. Errors: 400 malformed request, 422 the trade
+# breaks a rule (ownership, trade membership, or a deck left illegal), 409 the
+# decks changed under the trade on every attempt.
+# ---------------------------------------------------------------------------
+
+def _trade_error(e: trades.TradeError) -> JSONResponse:
+    status = 400 if e.kind == "input" else 422
+    return JSONResponse(status_code=status, content={"success": False, "error": str(e), "errors": e.errors})
+
+
+async def _trade_body(request: Request) -> Optional[dict]:
+    try:
+        data = await request.json()
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+@app.get("/api/trades/workspace")
+async def get_trade_workspace(deck_ids: List[str] = Query(default=[])):
+    """Current decklists, owned copies and legality of the chosen decks, plus the
+    collection grouped by card name. Stages and writes nothing."""
+    try:
+        report = trades.preview(r, deck_ids, [])
+    except trades.TradeError as e:
+        return _trade_error(e)
+    counts: dict = {}
+    for rec in instance_store.list_instances(r, ownership_status="in_collection"):
+        counts[rec["card_name"]] = counts.get(rec["card_name"], 0) + 1
+    return {
+        "success": True,
+        "decks": report["decks"],
+        "errors": report["errors"],
+        "collection": [{"name": name, "count": n} for name, n in sorted(counts.items())],
+    }
+
+
+@app.post("/api/trades/preview")
+async def preview_trade(request: Request):
+    """Body: {"deck_ids": [...], "moves": [{"card", "from", "to", "qty"}]}. "from" and
+    "to" are a trade deck's id or "collection". Returns the resulting decklists,
+    per-deck legality and copy changes. Nothing is written."""
+    data = await _trade_body(request)
+    if data is None:
+        return JSONResponse(status_code=400, content={"success": False, "error": "body must be a JSON object"})
+    try:
+        report = trades.preview(r, data.get("deck_ids"), data.get("moves") or [])
+    except trades.TradeError as e:
+        return _trade_error(e)
+    return {"success": True, **report}
+
+
+@app.post("/api/trades/commit")
+async def commit_trade(request: Request):
+    """Apply a trade (same body as preview). Atomic: every move and both decklists
+    are written together, or nothing is."""
+    data = await _trade_body(request)
+    if data is None:
+        return JSONResponse(status_code=400, content={"success": False, "error": "body must be a JSON object"})
+    try:
+        report = trades.commit(r, data.get("deck_ids"), data.get("moves"))
+    except trades.TradeError as e:
+        return _trade_error(e)
+    except trades.TradeConflict as e:
+        return JSONResponse(status_code=409, content={
+            "success": False, "error": str(e),
+            "errors": [{"code": "CONFLICT", "message": str(e), "deck_id": None, "cards": []}]})
+    return {"success": True, **report}
+
+
+@app.get("/trade", response_class=HTMLResponse)
+async def trade_page(request: Request):
+    return templates.TemplateResponse(request=request, name="trade.html")
 
 
 @app.get("/api/decks/{deck_id}/resync-review")

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "partials/hud.html" as hud %}
+
+{% block title %}Trade cards | Commander Lab{% endblock %}
+
+{% block crumbs %}{{ hud.crumbs([{"label": "Decks", "href": "/decks"}, {"label": "Trade cards"}]) }}{% endblock %}
+{% block topbar_meta %}<span class="hud-freshness">Staging only until you commit</span>{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/deck_trade.css?v={{ version }}">
+{% endblock %}
+
+{% block content %}
+{% call hud.page_head("Trade cards", eyebrow="Decks") %}
+    <button type="button" class="hud-btn hud-btn--ghost" id="trChangeDecks">Change decks</button>
+{% endcall %}
+<p class="tr-intro">Pick two or more decks, then stage moves between them and the collection. Nothing changes until you commit. A card removed from a deck goes to the collection unless it is sent to another deck in the trade, and every deck must be legal after the commit.</p>
+
+<section class="hud-panel" id="trPicker" aria-labelledby="trPickTitle">
+    <header class="hud-panel-head"><h2 class="hud-panel-title" id="trPickTitle">Decks in this trade</h2><div class="hud-panel-meta" id="trPickMeta">0 selected</div></header>
+    <div class="hud-panel-body">
+        <div class="tr-picker" id="trPickList" role="group" aria-label="Decks"></div>
+        <div class="tr-picker-actions">
+            <button type="button" class="hud-btn hud-btn--primary" id="trOpen" disabled>Open trade</button>
+            <span class="tr-hint" id="trPickHint">Choose at least two decks.</span>
+        </div>
+    </div>
+</section>
+
+<div class="tr-layout" id="trLayout" hidden>
+    <div class="tr-decks" id="trDecks" aria-label="Decks in this trade"></div>
+
+    <aside class="tr-side">
+        <section class="hud-panel" id="trCollection" aria-labelledby="trCollectionTitle">
+            <header class="hud-panel-head">
+                <h2 class="hud-panel-title" id="trCollectionTitle">Collection</h2>
+                <div class="hud-panel-meta" id="trCollectionMeta"></div>
+            </header>
+            <div class="hud-panel-body">
+                <label class="hud-sr" for="trCollectionFilter">Filter the collection</label>
+                <input type="search" id="trCollectionFilter" class="tr-filter" placeholder="Filter owned cards" autocomplete="off">
+                <ul class="tr-rows" id="trCollectionList"></ul>
+            </div>
+        </section>
+    </aside>
+
+    <section class="hud-panel tr-staged" id="trStaged" aria-labelledby="trStagedTitle">
+        <header class="hud-panel-head">
+            <h2 class="hud-panel-title" id="trStagedTitle">Staged moves</h2>
+            <div class="hud-panel-meta" id="trStagedCount">0 moves</div>
+        </header>
+        <div class="hud-panel-body">
+            <ol class="tr-staged-list" id="trStagedList" aria-label="Staged moves"></ol>
+            <div id="trStagedErrors"></div>
+            <p class="tr-hint" id="trStagedStatus" role="status"></p>
+            <div class="tr-staged-actions">
+                <button type="button" class="hud-btn hud-btn--ghost" id="trDiscard" disabled>Discard staged moves</button>
+                <button type="button" class="hud-btn hud-btn--primary" id="trCommit" disabled>Commit trade</button>
+            </div>
+        </div>
+    </section>
+</div>
+
+<p class="tr-msg" id="trMsg" role="status" aria-live="polite"></p>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/deck_trade_model.js?v={{ version }}"></script>
+<script src="/static/js/deck_trade.js?v={{ version }}"></script>
+{% endblock %}
